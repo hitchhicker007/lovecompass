@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  coupleMembers       CoupleMember[]
+  responses           Response[]
+  deckCompletions     DeckCompletion[]
+  createdJourneys     Journey[]            @relation("CreatedJourneys")
+  journeyParticipants JourneyParticipant[]
+
+  @@map("users")
+}
+
+model Couple {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  members  CoupleMember[]
+  invites  Invite[]
+
+  @@map("couples")
+}
+
+model CoupleMember {
+  id       String   @id @default(cuid())
+  coupleId String
+  userId   String
+  role     String   @default("member") // "creator" or "member"
+  joinedAt DateTime @default(now())
+
+  couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([coupleId, userId])
+  @@map("couple_members")
+}
+
+model Invite {
+  id        String    @id @default(cuid())
+  coupleId  String
+  code      String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  couple Couple @relation(fields: [coupleId], references: [id], onDelete: Cascade)
+
+  @@map("invites")
+}
+
+model Category {
+  id          String  @id @default(cuid())
+  name        String
+  description String  @db.Text
+  icon        String
+  order       Int     @default(0)
+  isActive    Boolean @default(true)
+
+  decks Deck[]
+
+  @@map("categories")
+}
+
+model Deck {
+  id          String  @id @default(cuid())
+  categoryId  String
+  name        String
+  description String  @db.Text
+  isActive    Boolean @default(true)
+  order       Int     @default(0)
+
+  category        Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  cards           Card[]
+  responses       Response[]
+  deckCompletions DeckCompletion[]
+
+  @@map("decks")
+}
+
+model Card {
+  id            String @id @default(cuid())
+  deckId        String
+  title         String
+  scenario      String @db.Text
+  whyItMatters  String @db.Text
+  tags          Json   // Array of strings
+  order         Int    @default(0)
+  isActive      Boolean @default(true)
+
+  deck         Deck          @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  responses    Response[]
+  journeyCards JourneyCard[]
+
+  @@map("cards")
+}
+
+enum Choice {
+  NON_NEGOTIABLE
+  IMPORTANT_FLEXIBLE
+  DONT_CARE
+}
+
+model Response {
+  id        String   @id @default(cuid())
+  userId    String
+  deckId    String?
+  journeyId String?
+  cardId    String
+  choice    Choice
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck    Deck?    @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  journey Journey? @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  card    Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deckId, cardId])
+  @@unique([userId, journeyId, cardId])
+  @@map("responses")
+}
+
+model DeckCompletion {
+  id          String   @id @default(cuid())
+  userId      String
+  deckId      String
+  completedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deck Deck @relation(fields: [deckId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deckId])
+  @@map("deck_completions")
+}
+
+enum JourneyStatus {
+  DRAFT
+  IN_PROGRESS
+  WAITING_FOR_PARTNER
+  READY_TO_REVEAL
+  REVEALED
+}
+
+model Journey {
+  id              String        @id @default(cuid())
+  createdByUserId String
+  status          JourneyStatus @default(DRAFT)
+  inviteToken     String?       @unique
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  revealedAt      DateTime?
+
+  createdBy     User                  @relation("CreatedJourneys", fields: [createdByUserId], references: [id], onDelete: Cascade)
+  cards         JourneyCard[]
+  participants  JourneyParticipant[]
+  responses     Response[]
+
+  @@map("journeys")
+}
+
+model JourneyCard {
+  id         String @id @default(cuid())
+  journeyId  String
+  cardId     String
+  orderIndex Int
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  card    Card    @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([journeyId, cardId])
+  @@unique([journeyId, orderIndex])
+  @@map("journey_cards")
+}
+
+model JourneyParticipant {
+  id          String    @id @default(cuid())
+  journeyId   String
+  userId      String
+  joinedAt    DateTime  @default(now())
+  completedAt DateTime?
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([journeyId, userId])
+  @@map("journey_participants")
+}
+
+model DateIdea {
+  id          String @id @default(cuid())
+  title       String
+  description String @db.Text
+  tags        Json   // Array of strings like ["Adventure", "Cozy", "Social"]
+  priceLevel  String // "FREE", "LOW", "MEDIUM", "HIGH"
+  vibe        String // "Active", "Relaxed", "Creative", etc.
+  isActive    Boolean @default(true)
+
+  @@map("date_ideas")
+}
